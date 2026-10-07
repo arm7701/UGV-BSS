@@ -1,0 +1,28 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Logs
+*.log
+hailort*.log
+
+# Caches & Environments
+.pytest_cache/
+.coverage
+.env
+venv/
+env/
+.venv/
+
+# Temporary images and test outputs
+*.jpg
+*.jpeg
+*.png
+scratch_*
+test_*
+
+# OS artifacts
+.DS_Store
+Thumbs.db

@@ -1,0 +1,18 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Logs
+*.log
+hailort*.log
+
+# Temporary test images
+*.jpg
+*.png
+scratch_*.jpg
+test_*.jpg
+
+# OS artifacts
+.DS_Store
+Thumbs.db

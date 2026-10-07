@@ -1,0 +1,12 @@
+# AI Security Tracking & Face Recognition Requirements
+# Raspberry Pi 5 + Hailo-8L + Picamera2
+
+opencv-python
+numpy
+pyserial
+flask
+picamera2
+insightface
+onnxruntime
+meshtastic
+pubsub
