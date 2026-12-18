@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>เอกสารข้อมูลโครงงาน: ระบบกล้องวงจรปิดอัจฉริยะ Edge AI (Raspberry Pi 5 + Hailo-8L NPU)</title>
+<style>
+  body {
+    font-family: "TH Sarabun New", "Sarabun", "Noto Sans Thai", Arial, sans-serif;
+    font-size: 14pt;
+    line-height: 1.5;
+    color: #1a1a1a;
+    max-width: 900px;
+    margin: 40px auto;
+    padding: 0 20px;
+  }
+  h1 {
+    font-size: 20pt;
+    color: #0b3d91;
+    border-bottom: 2px solid #0b3d91;
+    padding-bottom: 8px;
+  }
+  h2 {
+    font-size: 16pt;
+    color: #164e63;
+    margin-top: 28px;
+    border-left: 4px solid #0b3d91;
+    padding-left: 10px;
+  }
+  h3 {
+    font-size: 14.5pt;
+    color: #1e293b;
+    margin-top: 18px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 14px 0 22px 0;
+    font-size: 12.5pt;
+  }
+  th, td {
+    border: 1px solid #475569;
+    padding: 8px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background-color: #1e3a8a;
+    color: #ffffff;
+    font-weight: bold;
+  }
+  tr:nth-child(even) td {
+    background-color: #f8fafc;
+  }
+  code {
+    font-family: Consolas, "Courier New", monospace;
+    background-color: #f1f5f9;
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-size: 11.5pt;
+  }
+  .note {
+    background-color: #eff6ff;
+    border-left: 4px solid #2563eb;
+    padding: 10px 14px;
+    margin: 14px 0;
+  }
+</style>
+</head>
+<body>
+
+<h1>เอกสารข้อมูลโครงงาน: ระบบกล้องวงจรปิดอัจฉริยะตรวจจับอาวุธ จดจำใบหน้า และติดตามเป้าหมายอัตโนมัติบน Edge AI (Raspberry Pi 5 + Hailo-8L NPU)</h1>
+
+<div class="note">
+  <strong>คำแนะนำการใช้งานกับ Google Docs:</strong> อัปโหลดไฟล์ <code>.html</code> นี้ไปยัง Google Drive แล้วคลิกขวาเลือก <strong>เปิดด้วย &gt; Google เอกสาร (Open with Google Docs)</strong> ระบบจะแปลงหัวข้อ ตัวหนา และตารางทั้งหมดเป็นไฟล์ Google Docs โดยอัตโนมัติ
+</div>
+
+<h2>1. ภาพรวมสถาปัตยกรรมระบบและฮาร์ดแวร์ (System Architecture &amp; Hardware Specifications)</h2>
+<p>
+  ระบบได้รับการออกแบบให้ประมวลผลแบบ <strong>Edge AI Computing</strong> เพื่อลดความหน่วง (Latency) และทำงานแบบอัตโนมัติไร้คนควบคุม โดยแยกภาระการประมวลผลระหว่าง <strong>NPU (Hailo-8L)</strong> สำหรับการตรวจจับบุคคล 30 FPS และ <strong>CPU (ARM Cortex-A76)</strong> แบบ Multi-Threading Asynchronous Worker สำหรับการจดจำใบหน้าและการตรวจจับอาวุธความละเอียดสูง
+</p>
+
+<h3>ตารางที่ 1.1 ข้อมูลจำเพาะด้านฮาร์ดแวร์ (Hardware Specifications)</h3>
+<table>
+  <thead>
+    <tr>
+      <th style="width:24%;">องค์ประกอบ</th>
+      <th style="width:26%;">รุ่น / รายละเอียด</th>
+      <th style="width:50%;">ค่าทางเทคนิคที่ตรวจวัด/กำหนดในระบบ</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>หน่วยประมวลผลหลัก (SBC)</strong></td>
+      <td>Raspberry Pi 5 Model B Rev 1.0</td>
+      <td>CPU: ARM Cortex-A76 (4 Cores, aarch64), RAM: 4.0 GiB (+ Swap 2.0 GiB), OS: Linux <code>6.18.50+rpt-rpi-2712</code></td>
+    </tr>
+    <tr>
+      <td><strong>ตัวเร่งความเร็ว AI (NPU)</strong></td>
+      <td>Hailo-8L AI Accelerator</td>
+      <td>เชื่อมต่อผ่าน PCIe (<code>0001:01:00.0</code>), รันโมเดล <code>yolov8s_h8l.hef</code> (ขนาด 35 MB, Score Thresh 0.20, NMS IoU 0.70)</td>
+    </tr>
+    <tr>
+      <td><strong>เซนเซอร์ภาพ (Camera)</strong></td>
+      <td>Pi Camera Module (<code>Picamera2</code>)</td>
+      <td>ความละเอียดประมวลผล <code>640 &times; 480 px</code>, รูปแบบสี <code>BGR888</code></td>
+    </tr>
+    <tr>
+      <td><strong>บอร์ดขับมอเตอร์ (Gimbal)</strong></td>
+      <td>STM32 Microcontroller</td>
+      <td>สื่อสารผ่าน Serial UART/USB (<code>/dev/ttyACM*</code>, <code>/dev/ttyUSB*</code>, <code>/dev/ttyAMA0</code>) ที่ความเร็ว <strong>115,200 bps</strong></td>
+    </tr>
+    <tr>
+      <td><strong>ขอบเขตการเคลื่อนที่กล้อง</strong></td>
+      <td>2-Axis Pan &amp; Tilt Stepper</td>
+      <td>Software End-Stop: Pan <code>&plusmn;35 Steps</code>, Tilt <code>&plusmn;20 Steps</code>, ระดับความเร็ว <code>1–6</code>, Cooldown คำสั่ง <code>0.15 s</code></td>
+    </tr>
+    <tr>
+      <td><strong>โมดูลเสริมในโครงงาน</strong></td>
+      <td>RPLIDAR C1 Library (<code>rplidarc1 v0.1.3</code>)</td>
+      <td>ติดตั้งอยู่ใน <code>lidar_lib/</code> (สแกนรอบทิศทาง 360&deg;); <em>หมายเหตุ: ในโค้ด Production ปัจจุบันใช้ Vision-Only Tracking</em></td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>2. ขั้นตอนการทำงานของระบบซอฟต์แวร์ (Multi-Stage Processing Pipeline)</h2>
+<p>ซอฟต์แวร์หลัก (<code>remote_control.py</code> / <code>remote_control_dev.py</code>) ทำงานแบบ Multi-Threaded Pipeline แบ่งออกเป็น 6 ขั้นตอนหลัก ดังนี้:</p>
+<ol>
+  <li><strong>Stage 1 — การตรวจจับบุคคลและวัตถุพื้นฐานบน Hailo-8L NPU</strong>: รับภาพ <code>640 &times; 480</code> ปรับขนาดเป็น <code>640 &times; 640 (uint8)</code> ดึงกรอบบุคคล (COCO Class 0) ที่คะแนน <code>&gt; 0.40</code> (ขนาดขั้นต่ำ <code>25 &times; 25 px</code>, NMS <code>0.40</code>), ดึงอาวุธพื้นเมือง 5 คลาส (<code>34, 37, 38, 43, 76</code> ที่ <code>&gt;= 0.26</code>) และดึงวัตถุทั่วไป 22 คลาส (<code>HAILO_BENIGN_VETO_MAP</code>) เพื่อป้องกันการแจ้งเตือนผิดพลาด</li>
+  <li><strong>Stage 2 — การติดตามบุคคลหลายเป้าหมาย (<code>SortLiteReID</code>)</strong>: จับคู่ด้วย Spatial IoU (<code>&gt;= 0.25</code>) ร่วมกับระยะห่างและฮิสโตแกรมสีเสื้อผ้า 3 ส่วน (HSV <code>16&times;16</code> bins) ภายในรัศมี <code>&lt;= 240.0 px</code> (<code>0.35 &times; dist + 0.65 &times; hist &gt;= 0.46</code>, <code>alpha = 0.85</code>) จดจำเป้าหมายสูงสุด <code>40 เฟรม</code> (ขยายเป็น <code>90 เฟรม</code> เมื่อถูกล็อก) พร้อม Close-Up Anchor <code>25 เฟรม</code></li>
+  <li><strong>Stage 3 — ระบบจดจำใบหน้าความเร็วสูง (Face Worker Thread)</strong>: ใช้ <strong>InsightFace (<code>buffalo_l</code>)</strong> บน CPU (<code>det_size = 224 &times; 224</code>) ตัดเฉพาะกรอบศีรษะ (<code>head_ratio = 0.45 / 0.72</code>, Fallback <code>0.80</code>) คำนวณ Cosine Similarity เทียบกับ <code>face_database.pkl</code> ที่เกณฑ์ <code>SIMILARITY_THRESHOLD = 0.48</code> และตรวจจับคนปิดหน้า (<code>FACE_COVERED</code>) เมื่อไม่พบใบหน้า <code>&gt;= 4 ครั้ง</code></li>
+  <li><strong>Stage 4 — ระบบตรวจจับอาวุธแยกส่วนแบบ Dual-YOLOv8 (Weapon Worker Thread)</strong>: ประมวลผลทุก <code>0.15 s</code> (~6.67 Hz) แบ่งเป็น <strong>Mode 1 (Full-Res 640&times;640)</strong> เมื่อคน <code>&lt;= 2 คน</code> ระยะใกล้ และ <strong>Mode 2 (2&times;2 Quadrant Mosaic 312&times;312)</strong> เมื่อมีหลายคน ใช้เกณฑ์ <code>conf_thresh = 0.78</code> ร่วมกับ Anchor Veto จาก <code>yolov8n_standard.onnx</code> (74 คลาส) และเกราะกรอง 9 ชั้น</li>
+  <li><strong>Stage 5 — การผสานผลลัพธ์ 4 กรณี (Fused Person + Weapon Decision Logic)</strong>: ไม่ฟันธงว่าบุคคลใดปลอดภัย 100% เพื่อเผื่อกรณีซ่อนอาวุธ โดยสรุปผลตามตารางที่ 2.1</li>
+  <li><strong>Stage 6 — ระบบควบคุมกล้องอัตโนมัติ 4 สถานะ และเว็บศูนย์สั่งการ</strong>: ใช้ <strong>Kalman Filter 4 สถานะ</strong> (<code>DEADZONE_X = &plusmn;65 px</code>, <code>DEADZONE_Y = &plusmn;50 px</code>) ควบคุม 4 สถานะ (<code>SENTINEL_HOLD</code>, <code>CROWD_OVERWATCH</code>, <code>THREAT_PURSUIT</code>, <code>AUTO_RETURN_HOME</code>) พร้อมบันทึกหลักฐาน Ring-Buffer บน Flask Port <code>5000</code> และลงทะเบียนใบหน้า Port <code>5001</code></li>
+</ol>
+
+<h3>ตารางที่ 2.1 สรุปตรรกะการตัดสินใจแบบผสาน 4 กรณี (4-Case Fused Decision Matrix)</h3>
+<table>
+  <thead>
+    <tr>
+      <th>กรณีที่</th>
+      <th>สถานะบุคคล (Face / Re-ID)</th>
+      <th>สถานะอาวุธ (Weapon Worker)</th>
+      <th>ข้อความแจ้งเตือนบนจอ (HUD Label)</th>
+      <th>สีกรอบ / ความรุนแรง</th>
+      <th>การตอบสนองของกิมบอล</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>1A</strong></td>
+      <td>ปิดบังใบหน้า (<code>FACE_COVERED</code>)</td>
+      <td>ตรวจไม่พบ</td>
+      <td><code>MASKED #&lt;uid&gt; | WEAPON: UNKNOWN</code></td>
+      <td>สีม่วงแดง / <code>HIGH</code></td>
+      <td>Auto-Lock ตามความเสี่ยง (Tier 2)</td>
+    </tr>
+    <tr>
+      <td><strong>1B</strong></td>
+      <td>บุคคลนอกระบบ (<code>UNKNOWN</code>)</td>
+      <td>ตรวจไม่พบ</td>
+      <td><code>INTRUDER #&lt;uid&gt; | WEAPON: UNKNOWN</code></td>
+      <td>สีแดง / <code>MEDIUM</code></td>
+      <td>Auto-Lock ตามความเสี่ยง (Tier 3)</td>
+    </tr>
+    <tr>
+      <td><strong>2</strong></td>
+      <td>บุคคลนอกระบบ / ปิดหน้า</td>
+      <td><strong>ตรวจพบอาวุธ</strong></td>
+      <td><code>ARMED INTRUDER #&lt;uid&gt; (&lt;WEAPON&gt; &lt;score&gt;)</code></td>
+      <td><strong>สีแดงเข้ม / <code>CRITICAL</code></strong></td>
+      <td><strong>Instant Weapon Override (0.0s)</strong></td>
+    </tr>
+    <tr>
+      <td><strong>3</strong></td>
+      <td>บุคคลในระบบ (<code>PASS</code>)</td>
+      <td>ตรวจไม่พบ</td>
+      <td><code>&lt;Name&gt; | WEAPON: UNKNOWN</code></td>
+      <td>สีเขียว / ปกติ</td>
+      <td>ปลดล็อกเป้าหมาย (ไม่หมุนตาม)</td>
+    </tr>
+    <tr>
+      <td><strong>4</strong></td>
+      <td>บุคคลในระบบ (<code>PASS</code>)</td>
+      <td><strong>ตรวจพบอาวุธ</strong></td>
+      <td><code>&lt;Name&gt; | ARMED (&lt;WEAPON&gt; &lt;score&gt;)</code></td>
+      <td><strong>สีแดงเข้ม / <code>CRITICAL</code></strong></td>
+      <td><strong>ล็อกเป้าหมายทันที (ลบล้างสิทธิ์ PASS)</strong></td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>ตารางที่ 2.2 พารามิเตอร์หลักของระบบ (System Parameters &amp; Thresholds)</h3>
+<table>
+  <thead>
+    <tr>
+      <th>หมวดหมู่</th>
+      <th>พารามิเตอร์ / ตัวแปร</th>
+      <th>ค่าที่กำหนด</th>
+      <th>หน้าที่การทำงาน</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Face Recognition</td>
+      <td><code>SIMILARITY_THRESHOLD</code></td>
+      <td><code>0.48</code></td>
+      <td>เกณฑ์ Cosine Similarity ขั้นต่ำในการยืนยันบุคคลในระบบ</td>
+    </tr>
+    <tr>
+      <td>Face Recognition</td>
+      <td><code>det_size</code> / <code>interval</code></td>
+      <td><code>(224, 224)</code> / <code>0.12s, 0.40s, 6.0s</code></td>
+      <td>ขนาดภาพสแกนใบหน้า / ความถี่สแกนซ้ำสถานะ SCANNING, MASKED, PASS</td>
+    </tr>
+    <tr>
+      <td>Tracker (Re-ID)</td>
+      <td><code>IoU</code> / <code>Re-ID Score</code> / <code>max_lost</code></td>
+      <td><code>&gt;= 0.25</code> / <code>&gt;= 0.46</code> / <code>40–90 frames</code></td>
+      <td>เกณฑ์จับคู่กรอบ การเทียบสี 3 ส่วน และอายุการจำ ID เมื่อถูกบัง</td>
+    </tr>
+    <tr>
+      <td>Weapon Detection</td>
+      <td><code>conf_thresh</code> / <code>WEAPON_DISPATCH_INTERVAL</code></td>
+      <td><code>0.78</code> / <code>0.15 s</code></td>
+      <td>เกณฑ์ความมั่นใจอาวุธ Production และคาบเวลาส่งสแกนอาวุธ</td>
+    </tr>
+    <tr>
+      <td>Weapon HUD</td>
+      <td><code>WEAPON_HOLD_TTL</code> / HUD Draw TTL</td>
+      <td><code>1.6 s</code> / <code>0.40 s</code></td>
+      <td>เวลาคงสถานะติดอาวุธเมื่อลดมือ / เวลาวาดกรอบแดงกันกรอบหลอนค้าง</td>
+    </tr>
+    <tr>
+      <td>Kalman Filter</td>
+      <td><code>Q (processNoise)</code> / <code>R (measurementNoise)</code></td>
+      <td><code>1e-2 &middot; I</code> / <code>1e-1 &middot; I</code></td>
+      <td>ค่าความแปรปรวนของตัวกรองคาลมานสำหรับเล็งศีรษะ (ถ่วงความเร็ว <code>0.90</code>)</td>
+    </tr>
+    <tr>
+      <td>Gimbal Control</td>
+      <td><code>DEADZONE_X</code> / <code>DEADZONE_Y</code></td>
+      <td><code>&plusmn;65 px</code> / <code>&plusmn;50 px</code></td>
+      <td>ช่วงหยุดนิ่งกลางจอ (<code>320, 240</code>) กันกล้องสั่นไหว</td>
+    </tr>
+    <tr>
+      <td>Gimbal States</td>
+      <td><code>MAX_CROWD_HOLD_TIME</code> / <code>RETURN_IDLE_DELAY</code></td>
+      <td><code>2.2 s</code> / <code>3.5 s</code></td>
+      <td>เวลาตรึงมุมกว้าง Crowd Overwatch / เวลารอหมุนกลับศูนย์เมื่อไร้คน</td>
+    </tr>
+    <tr>
+      <td>Memory &amp; GC</td>
+      <td><code>MAX_WATCHLIST</code> / <code>WATCHLIST_TTL</code></td>
+      <td><code>6 คน</code> / <code>45.0 s</code></td>
+      <td>จำกัดผู้เฝ้าระวังใน RAM พร้อม Auto-GC ทุก <code>5.0 s</code></td>
+    </tr>
+    <tr>
+      <td>Incident Storage</td>
+      <td><code>MAX_RAM_REPORTS</code> / <code>MAX_DISK_FILES</code></td>
+      <td><code>20 รายการ</code> / <code>50 ไฟล์</code></td>
+      <td>Ring-Buffer ป้องกันดิสก์เต็ม พร้อม Cooldown <code>25.0 s</code> ต่อเหตุการณ์เดิม</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>3. ข้อมูลชุดฝึกสอนและการพัฒนาโมเดลตรวจจับอาวุธ (Dataset &amp; Model Progression)</h2>
+<p>ชุดข้อมูลตรวจจับอาวุธถูกพัฒนาต่อยอดจากชุดข้อมูลตั้งต้น 650 ภาพ เป็นชุดข้อมูลขยายขนาด 1,206 ภาพ ประกอบด้วย 2 คลาสเป้าหมาย คือ <strong>Class 0: <code>pistol</code></strong> (อาวุธปืนทุกชนิด) และ <strong>Class 1: <code>knife</code></strong> (มีดและของมีคม)</p>
+
+<h3>ตารางที่ 3.1 สถิติชุดข้อมูล (Weapon Dataset Statistics)</h3>
+<table>
+  <thead>
+    <tr>
+      <th>ชุดข้อมูล / แหล่งที่มา</th>
+      <th>จำนวนภาพทั้งหมด</th>
+      <th>Train Split</th>
+      <th>Validation Split</th>
+      <th>จำนวนกล่องอาวุธ (Bounding Boxes)</th>
+      <th>หมายเหตุสัดส่วนข้อมูล</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Phase 1: ชุดข้อมูลตั้งต้น</strong> (<code>ieee_evaluation_report.json</code>)</td>
+      <td><strong>650 ภาพ</strong></td>
+      <td>520 ภาพ</td>
+      <td>130 ภาพ</td>
+      <td><strong>817 กล่อง</strong></td>
+      <td>2 คลาส (<code>pistol</code>, <code>knife</code>)</td>
+    </tr>
+    <tr>
+      <td><strong>Phase 2: ชุดข้อมูลขยาย</strong> (<code>weapon_yolo_dataset</code>)</td>
+      <td><strong>1,206 ภาพ</strong></td>
+      <td><strong>966 ภาพ</strong> (816 บวก + 150 ลบ)</td>
+      <td><strong>240 ภาพ</strong> (203 บวก + 37 ลบ)</td>
+      <td><strong>1,193 กล่อง</strong> (Train 954, Val 239)</td>
+      <td><strong>Pistol 1,110 กล่อง (93.0%)</strong>, <strong>Knife 83 กล่อง (7.0%)</strong>, ภาพพื้นหลัง Hard Negative 187 ภาพ (15.5%)</td>
+    </tr>
+    <tr>
+      <td><strong>ฐานข้อมูลใบหน้า</strong> (<code>face_database.pkl</code>)</td>
+      <td><strong>30 ภาพ</strong> (2 คน)</td>
+      <td>-</td>
+      <td>-</td>
+      <td>2 Identities</td>
+      <td><code>arm2</code> (15 ภาพ), <code>P.Boat</code> (15 ภาพ)</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>ตารางที่ 3.2 วิวัฒนาการและผลลัพธ์การฝึกสอนโมเดล YOLOv8n (Validation Metrics)</h3>
+<table>
+  <thead>
+    <tr>
+      <th>รุ่นโมเดล / การทดลอง</th>
+      <th>Dataset / Epochs</th>
+      <th>Precision (P)</th>
+      <th>Recall (R)</th>
+      <th>F1-Score</th>
+      <th>mAP@50</th>
+      <th>mAP@50-95</th>
+      <th>หมายเหตุเชิงวิศวกรรม</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>1. Baseline Pretrained</strong></td>
+      <td>650 imgs (Val 130)</td>
+      <td>0.7880</td>
+      <td>0.2990</td>
+      <td>0.4335</td>
+      <td>0.3146</td>
+      <td>0.2021</td>
+      <td>Recall ต่ำมาก (จับอาวุธจริงพลาดเกือบ 70%)</td>
+    </tr>
+    <tr>
+      <td><strong>2. Fine-Tuned YOLOv8n</strong></td>
+      <td>650 imgs (Val 130)</td>
+      <td>0.5695</td>
+      <td><strong>0.4529</strong></td>
+      <td><strong>0.5045</strong></td>
+      <td><strong>0.4075</strong></td>
+      <td><strong>0.2587</strong></td>
+      <td>Recall เพิ่ม +51.47%, mAP50 เพิ่ม +29.53% (Pistol mAP50 0.4699, Knife mAP50 0.3450)</td>
+    </tr>
+    <tr>
+      <td><strong>3. WiSE-FT Ensemble (&alpha;=0.35)</strong></td>
+      <td>650 imgs (Val 130)</td>
+      <td>0.7093</td>
+      <td>0.3260</td>
+      <td>0.4467</td>
+      <td>0.3474</td>
+      <td>0.2248</td>
+      <td>ผสานน้ำหนักลด False Positive แต่ Recall ลดลง</td>
+    </tr>
+    <tr>
+      <td><strong>4. Multi-Angle Upgrade</strong> (<code>imgsz=640</code>, AdamW)</td>
+      <td>1,206 imgs (3 ep, 1,744.6s)</td>
+      <td>0.4570</td>
+      <td>0.3800</td>
+      <td>0.4150</td>
+      <td>0.3248</td>
+      <td>0.1603</td>
+      <td>เน้นหมุนภาพ <code>degrees=25.0</code> บน CPU</td>
+    </tr>
+    <tr>
+      <td><strong>5. Weapon v8n 1200</strong> (<code>imgsz=480</code>, 4 ep)</td>
+      <td><code>fast_train_1200</code> (Val 120, 1,151.8s)</td>
+      <td>0.5668</td>
+      <td><strong>0.4762</strong></td>
+      <td>0.5176</td>
+      <td><strong>0.4753</strong></td>
+      <td>0.2174</td>
+      <td><strong>mAP@50 สูงที่สุดในการฝึกสอนชุด 1,200 ภาพ</strong></td>
+    </tr>
+    <tr>
+      <td><strong>6. Production Head-Boost (<code>yolov8n_weapon_80plus</code>)</strong> <em>(Raw @ conf=0.001)</em></td>
+      <td>1,206 imgs (Val 240)</td>
+      <td>0.0672</td>
+      <td>0.3063</td>
+      <td>0.1102</td>
+      <td>0.1063</td>
+      <td>0.0614</td>
+      <td><strong>ข้อค้นพบสำคัญ:</strong> การเร่ง Logit ท้ายโมเดล (0.88–0.97) ทำให้ Overfit ปืนจำลองในแล็บ จึงต้องทำงานร่วมกับ Anti-FP Shield ที่ <code>conf=0.78</code></td>
+    </tr>
+  </tbody>
+</table>
+<p><strong>ข้อมูลจำเพาะโมเดล Production (<code>weapon_yolov8n.onnx</code>):</strong> สถาปัตยกรรม YOLOv8n (72 fused layers, <strong>3,006,038 parameters</strong>, <strong>8.1 GFLOPs</strong>, ขนาดไฟล์ ONNX <strong>12.2 MB</strong>)</p>
+
+<h2>4. ผลการทดสอบประสิทธิภาพการทำงาน (Empirical Performance &amp; Test Results)</h2>
+<p>ผลการทดสอบทั้งหมดด้านล่างวัดจากเครื่อง <strong>Raspberry Pi 5 Model B + Hailo-8L NPU</strong> จริง</p>
+
+<h3>ตารางที่ 4.1 ผลการวัดความเร็วในการประมวลผล (Hardware Inference Latency Benchmark)</h3>
+<table>
+  <thead>
+    <tr>
+      <th>โมดูล / โมเดล</th>
+      <th>ฮาร์ดแวร์ประมวลผล</th>
+      <th>ขนาดภาพเข้า (Input)</th>
+      <th>ค่าเฉลี่ย (Avg Latency)</th>
+      <th>ต่ำสุด (Min)</th>
+      <th>สูงสุด (Max)</th>
+      <th>Throughput โดยประมาณ</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>YOLOv8s (<code>yolov8s_h8l.hef</code>)</strong></td>
+      <td><strong>Hailo-8L NPU (PCIe)</strong></td>
+      <td><code>640 &times; 640</code> (uint8)</td>
+      <td><strong>17.01 ms</strong></td>
+      <td>16.33 ms</td>
+      <td>18.65 ms</td>
+      <td><strong>~58.8 FPS</strong> (เพียงพอสำหรับกล้อง 30 FPS)</td>
+    </tr>
+    <tr>
+      <td><strong>Custom Weapon (<code>weapon_yolov8n.onnx</code>)</strong></td>
+      <td>CPU (ARM Cortex-A76)</td>
+      <td><code>640 &times; 640</code> (FP32)</td>
+      <td><strong>215.42 ms</strong></td>
+      <td>211.95 ms</td>
+      <td>-</td>
+      <td>~4.64 Hz (รันแบบ Async ทุก 0.15s)</td>
+    </tr>
+    <tr>
+      <td><strong>Standard YOLOv8n Veto (<code>yolov8n_standard.onnx</code>)</strong></td>
+      <td>CPU (ARM Cortex-A76)</td>
+      <td><code>640 &times; 640</code> (FP32)</td>
+      <td><strong>233.51 ms</strong></td>
+      <td>230.08 ms</td>
+      <td>-</td>
+      <td>~4.28 Hz (รันเฉพาะเมื่อพบ Candidate อาวุธ)</td>
+    </tr>
+    <tr>
+      <td><strong>InsightFace (<code>buffalo_l</code>) Head-ROI</strong></td>
+      <td>CPU (ARM Cortex-A76)</td>
+      <td><code>224 &times; 224</code> (ROI)</td>
+      <td><strong>572.83 ms</strong></td>
+      <td>549.74 ms</td>
+      <td>-</td>
+      <td>~1.75 Hz (ทำงานแยก Thread เบื้องหลัง)</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>ตารางที่ 4.2 ผลการทดสอบความแม่นยำในสภาพแวดล้อมจริงและชุดทดสอบจำลอง (Lab &amp; Simulation Verification)</h3>
+<table>
+  <thead>
+    <tr>
+      <th>ชุดทดสอบ (Test Suite / Environment)</th>
+      <th>จำนวนกรณี / ภาพทดสอบ</th>
+      <th>ผลลัพธ์ที่ตรวจวัดได้จริง</th>
+      <th>อัตราความสำเร็จ</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>1. ภาพผู้ใช้ถืออาวุธจริงในห้องแล็บ</strong> (<code>media_1794208306127</code>, <code>193865385</code>, <code>187779409</code>)</td>
+      <td>3 ภาพ (ระยะประชิด, ระดับอก, ชูแนวตั้ง)</td>
+      <td>ตรวจจับ <code>PISTOL/GUN</code> ได้ครบทั้ง 3 ภาพ คะแนนความมั่นใจ <strong>99.7%, 94.0%, 99.3%</strong></td>
+      <td><strong>100% Recall (3/3)</strong></td>
+    </tr>
+    <tr>
+      <td><strong>2. ภาพผู้ใช้นั่งไร้อาวุธ &amp; Incident ย้อนหลัง</strong> (<code>media_1794211624415</code>, <code>208339169</code>, <code>206100343</code>, <code>inc_0009</code>, <code>inc_0010</code>)</td>
+      <td>5 ภาพ (มือเปล่า, ลดปืน, ปกเสื้อเลือดหมู, โคมไฟ, ชั้นวางของ)</td>
+      <td>เกิด False Positive <strong>0 ภาพ</strong> (<code>Weapon Map: {}</code>) หลังใช้ 9-Stage Anti-FP Shield</td>
+      <td><strong>0.0% FPR (5/5 สะอาด)</strong></td>
+    </tr>
+    <tr>
+      <td><strong>3. End-to-End Simulation Suite</strong> (<code>sim_full_system_verification.py</code>)</td>
+      <td>5 Scenarios (ปืน+มีด, ไม้เบสบอล+กรรไกร 4 คน, กิมบอล 4 สถานะ, Disk GC 50 ไฟล์ + Web API HTTP 200, สรุปผล 4 กรณี)</td>
+      <td>ผ่านครบทุก Assertion (Scenario 1 ได้ PISTOL <code>0.995</code> &amp; <code>0.831</code>; Scenario 2 แยก 2 คนติดอาวุธและ 2 คนมือเปล่า; Scenario 4 คุม Disk <code>50/50</code>, RAM <code>20/20</code>; Scenario 5 ได้ PISTOL <code>0.999</code>)</td>
+      <td><strong>100% PASS (5/5)</strong></td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>ตารางที่ 4.3 ผลการทดสอบ Cross-Domain บนภาพจากอินเทอร์เน็ตที่ระบบไม่เคยเห็นมาก่อน (Out-of-Distribution @ <code>conf_thresh = 0.78</code>)</h3>
+<table>
+  <thead>
+    <tr>
+      <th>ประเภทภาพทดสอบ</th>
+      <th>ชื่อไฟล์ทดสอบ</th>
+      <th>ผลที่คาดหวัง (GT)</th>
+      <th>ผลจากระบบ (Got)</th>
+      <th>คะแนน / สถานะ</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>ภาพมีอาวุธจริง (6 ภาพ)</strong></td>
+      <td><code>chef_knife.jpg</code>, <code>knife_in_hand.jpg</code>, <code>pistol_aim_target.jpg</code>, <code>pistol_draw_stance.jpg</code>, <code>pistol_shooting_range.jpg</code>, <code>rifle_carbine_carry.jpg</code></td>
+      <td>Armed (<code>True</code>)</td>
+      <td>Unarmed (<code>False</code>)</td>
+      <td><strong>TP = 0, FN = 6</strong> (คะแนนต่ำกว่า <code>0.78</code>)</td>
+    </tr>
+    <tr>
+      <td><strong>ภาพไร้อาวุธ/วัตถุคล้ายอาวุธ (9 ภาพ)</strong></td>
+      <td><code>cctv_security_camera.jpg</code>, <code>drill_press_or_hand.jpg</code>, <code>drinking_bottle_hand.jpg</code>, <code>hair_dryer_hand.jpg</code>, <code>hair_dryer_modern.jpg</code>, <code>phone_taking_photo.jpg</code>, <code>umbrella_holding_walk.jpg</code></td>
+      <td>Unarmed (<code>False</code>)</td>
+      <td>Unarmed (<code>False</code>)</td>
+      <td><strong>TN = 7</strong> (ป้องกันขวดน้ำ, ไดร์เป่าผม, ร่ม, กล้องถ่ายรูปได้)</td>
+    </tr>
+    <tr>
+      <td><strong>ภาพที่จับผิดพลาด (False Positive)</strong></td>
+      <td><code>cordless_drill.jpg</code> (สว่านไร้สาย), <code>phone_texting_standing.jpg</code> (ถือโทรศัพท์พิมพ์)</td>
+      <td>Unarmed (<code>False</code>)</td>
+      <td>Armed (<code>True</code>)</td>
+      <td><strong>FP = 2</strong> (<code>0.975</code> และ <code>0.920</code>)</td>
+    </tr>
+    <tr>
+      <td><strong>สรุปผลรวม Out-of-Distribution (15 ภาพ)</strong></td>
+      <td>-</td>
+      <td>-</td>
+      <td><strong>TP=0, TN=7, FP=2, FN=6</strong></td>
+      <td><strong>Accuracy 46.7% | Specificity 77.8% (FPR 22.2%)</strong></td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>5. บทวิเคราะห์ปัญหา ข้อจำกัด และแนวทางพัฒนาต่อ (Engineering Analysis &amp; Future Work)</h2>
+<ul>
+  <li><strong>ความแตกต่างระหว่างชุดทดสอบในห้องทดลองกับภาพนอกระบบ (Domain Overfitting):</strong> การทำ Head Logit Boosting บนภาพปืนจำลองสีม่วงทำให้ในสภาพแวดล้อมจริงที่ใช้งานให้ Recall 100% (ความมั่นใจ 94.0%–99.7%) และใช้กฎสี-เรขาคณิต 9 ชั้นลด False Positive ในห้องแล็บลงเหลือ 0% ได้จริง แต่เมื่อทดสอบกับภาพอาวุธจริงจากอินเทอร์เน็ตที่แสงและสีต่างออกไป เกิด <code>FN = 6/6</code> และสว่านไร้สายหลุดรอด (<code>0.975</code>)</li>
+  <li><strong>แนวทางแก้ไขสำหรับเวอร์ชันถัดไป:</strong> ฝึกสอนโมเดล <strong>Multi-Class Hard-Negative YOLOv8s/m บน GPU</strong> โดยเพิ่มคลาสวัตถุคล้ายอาวุธ (<code>cordless_drill</code>, <code>smartphone</code>, <code>hair_dryer</code>) เป็น Negative Classes โดยตรง แล้วคอมไพล์เป็นไฟล์ <code>.hef</code> รันบนชิป <strong>Hailo-8L NPU</strong> ที่ความเร็ว <strong>~17 ms (58 FPS)</strong> แทน ONNX บน CPU (<code>~215 ms</code>) รวมถึงเปิดใช้งาน Sensor Fusion ร่วมกับ <strong>RPLIDAR C1</strong> ใน <code>remote_control.py</code></li>
+</ul>
+
+</body>
+</html>

@@ -16,12 +16,9 @@ venv/
 env/
 .venv/
 
-# Temporary images and test outputs
-*.jpg
-*.jpeg
-*.png
-scratch_*
-test_*
+# Temporary root camera test images
+/scratch_*
+/test_*
 
 # OS artifacts
 .DS_Store
