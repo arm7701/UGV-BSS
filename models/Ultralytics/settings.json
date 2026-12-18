@@ -1,0 +1,19 @@
+{
+  "settings_version": "0.0.8",
+  "datasets_dir": "/home/arm/hailo-project/datasets",
+  "weights_dir": "weights",
+  "runs_dir": "runs",
+  "uuid": "e76d292363d9ceb5e52787e0f29816331c4510b711a3807c8aba1b0f68657289",
+  "sync": true,
+  "api_key": "",
+  "openai_api_key": "",
+  "clearml": true,
+  "comet": true,
+  "dvc": true,
+  "mlflow": true,
+  "raytune": true,
+  "tensorboard": false,
+  "wandb": false,
+  "vscode_msg": true,
+  "openvino_msg": false
+}

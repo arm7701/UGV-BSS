@@ -8,5 +8,3 @@ flask
 picamera2
 insightface
 onnxruntime
-meshtastic
-pubsub

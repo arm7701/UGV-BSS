@@ -54,12 +54,9 @@ except ImportError as e:
     print("กรุณาตรวจสอบว่าติดตั้ง InsightFace และ ONNX Runtime แล้ว หรือรันผ่าน: /home/arm/ISF/venv/bin/python3 enroll_face.py")
     sys.exit(1)
 
-BASE_DIR = Path(__file__).resolve().parent
-DEFAULT_DB_PATH = BASE_DIR / "face_database.pkl"
-if not DEFAULT_DB_PATH.exists() and Path("/home/arm/hailo-project/face_database.pkl").exists():
-    DEFAULT_DB_PATH = Path("/home/arm/hailo-project/face_database.pkl")
+DEFAULT_DB_PATH = Path("/home/arm/hailo-project/face_database.pkl")
 DEFAULT_MODELS_DIR = "/home/arm/ISF/insightface_models"
-DATASET_DIR = BASE_DIR / "datasets"
+DATASET_DIR = Path("/home/arm/hailo-project/datasets")
 
 # ==========================================
 # คลาสจัดการกล้องแบบ Threaded Stream
@@ -298,7 +295,7 @@ class FaceEnrollmentManager:
         success, msg = self.enroll_from_frames(name, [img])
         return success
 
-    def enroll_from_desktop_camera(self, name, target_shots=10, rotation=180):
+    def enroll_from_desktop_camera(self, name, target_shots=30, rotation=180):
         self._init_model()
         camera = CameraStream(rotation=rotation)
         captured_frames = []
@@ -306,7 +303,7 @@ class FaceEnrollmentManager:
         cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
         cv2.resizeWindow(window_name, 640, 480)
 
-        print(f"\n👉 คำแนะนำ: มองตรงไปที่กล้อง แล้วกด [SPACE] หรือรอจับภาพอัตโนมัติ")
+        print(f"\n👉 คำแนะนำ: บันทึกภาพ 30+ รูป โดยมองตรง หันซ้าย หันขวา ก้มและเงยหน้าเล็กน้อย")
         last_auto_capture = time.time()
 
         try:
@@ -325,10 +322,21 @@ class FaceEnrollmentManager:
                     b = [int(v) for v in f.bbox]
                     cv2.rectangle(display_frame, (b[0], b[1]), (b[2], b[3]), box_color, 2)
 
-                status_txt = f"Captured: {len(captured_frames)}/{target_shots}"
-                cv2.putText(display_frame, status_txt, (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
-                hint_txt = "Press SPACE to save shot" if has_face else "Face not found!"
-                cv2.putText(display_frame, hint_txt, (20, 80), cv2.FONT_HERSHEY_SIMPLEX, 0.6, box_color, 2)
+                cur_count = len(captured_frames)
+                if cur_count < 8:
+                    stage_txt = "[1/4] มองตรงไปที่กล้อง (Face Forward)"
+                elif cur_count < 16:
+                    stage_txt = "[2/4] หันหน้าซ้ายเล็กน้อย (Turn Left)"
+                elif cur_count < 24:
+                    stage_txt = "[3/4] หันหน้าขวาเล็กน้อย (Turn Right)"
+                else:
+                    stage_txt = "[4/4] ก้มหรือเงยหน้าเล็กน้อย (Tilt Up/Down)"
+
+                status_txt = f"Captured: {cur_count}/{target_shots}"
+                cv2.putText(display_frame, status_txt, (20, 35), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 255, 255), 2)
+                cv2.putText(display_frame, stage_txt, (20, 70), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 128), 2)
+                hint_txt = "Press SPACE to save or wait auto-capture" if has_face else "Face not found! Please look at camera"
+                cv2.putText(display_frame, hint_txt, (20, 100), cv2.FONT_HERSHEY_SIMPLEX, 0.45, box_color, 1)
 
                 cv2.imshow(window_name, display_frame)
                 key = cv2.waitKey(1) & 0xFF
@@ -343,11 +351,11 @@ class FaceEnrollmentManager:
                     else:
                         print("⚠️ ไม่พบใบหน้า กรุณาขยับหน้าให้ตรงกล้อง")
 
-                # Auto capture ทุก 0.8 วิ
-                if has_face and (time.time() - last_auto_capture > 0.8) and len(captured_frames) < target_shots:
+                # Auto capture ทุก 0.22 วินาทีเมื่อตรวจพบใบหน้า
+                if has_face and (time.time() - last_auto_capture > 0.22) and len(captured_frames) < target_shots:
                     captured_frames.append(frame.copy())
                     last_auto_capture = time.time()
-                    print(f"📸 [Auto] บันทึกภาพที่ {len(captured_frames)}/{target_shots}")
+                    print(f"📸 [Auto] บันทึกภาพที่ {len(captured_frames)}/{target_shots} ({stage_txt})")
 
         finally:
             cv2.destroyAllWindows()
@@ -436,9 +444,10 @@ HTML_TEMPLATE = """
             <div>
               <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">จำนวนรูปตัวอย่างที่ส่องกล้อง</label>
               <select id="sampleCount" class="w-full bg-slate-900/90 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition">
-                <option value="5">5 รูป (รวดเร็ว)</option>
-                <option value="10" selected>10 รูป (แนะนำ - หันหน้าซ้ายขวาเล็กน้อย)</option>
-                <option value="15">15 รูป (แม่นยำสูง)</option>
+                <option value="20">20 รูป (รวดเร็ว)</option>
+                <option value="30" selected>30 รูป (แนะนำ - หมุนหน้า ซ้าย/ขวา/ก้ม/เงย)</option>
+                <option value="40">40 รูป (ครอบคลุมรอบทิศทาง)</option>
+                <option value="50">50 รูป (แม่นยำสูงสุดระดับโปร)</option>
               </select>
             </div>
 
@@ -609,7 +618,7 @@ def run_web_server(manager, port=5001, rotation=180):
     def api_enroll():
         data = request.json or {}
         name = data.get('name', '').strip()
-        shots = int(data.get('shots', 10))
+        shots = int(data.get('shots', 30))
 
         if not name:
             return jsonify({"success": False, "message": "กรุณาระบุชื่อบุคคล"})
@@ -652,7 +661,7 @@ def main():
     parser.add_argument("--mode", choices=["web", "enroll", "list", "delete", "import"], default="web",
                         help="โหมดการทำงาน: web (แนะนำ - หน้าเว็บ), enroll (หน้าต่าง Desktop), list, delete, import")
     parser.add_argument("--name", type=str, help="ชื่อบุคคลที่จะลงทะเบียนหรือลบ")
-    parser.add_argument("--shots", type=int, default=10, help="จำนวนภาพตัวอย่างที่จะบันทึก")
+    parser.add_argument("--shots", type=int, default=30, help="จำนวนภาพตัวอย่างที่จะบันทึก (default: 30)")
     parser.add_argument("--port", type=int, default=5001, help="พอร์ตสำหรับ Web Server (default: 5001)")
     parser.add_argument("--rotate", type=int, default=180, help="องศาการหมุนภาพกล้อง (default: 180)")
     parser.add_argument("--image", type=str, help="ไฟล์ภาพที่ต้องการนำเข้า (สำหรับ mode import)")

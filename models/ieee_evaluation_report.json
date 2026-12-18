@@ -1,0 +1,60 @@
+{
+  "model_architecture": "YOLOv8n (Ultralytics 8.4.203 + IEEE/CVF CVPR WiSE-FT Weight-Space Ensemble)",
+  "dataset_total_images": 650,
+  "train_images": 520,
+  "val_images": 130,
+  "total_verified_weapon_boxes": 817,
+  "classes": {
+    "0": "pistol (Handguns, Pistols, AR-15/AK-47 Rifles, Shotguns, Long Guns)",
+    "1": "knife (Knives, Daggers, Machetes, Blades, Sharp Weapons)"
+  },
+  "baseline_pretrained_metrics": {
+    "Precision": 0.788,
+    "Recall": 0.299,
+    "F1_Score": 0.4335,
+    "mAP_50": 0.3146,
+    "mAP_50_95": 0.2021
+  },
+  "yolov8_finetuned_metrics": {
+    "Precision": 0.5695,
+    "Recall": 0.4529,
+    "F1_Score": 0.5045,
+    "mAP_50": 0.4075,
+    "mAP_50_95": 0.2587,
+    "per_class": {
+      "pistol_firearm": {
+        "Precision": 0.5248,
+        "Recall": 0.517,
+        "F1_Score": 0.5208,
+        "mAP_50": 0.4699,
+        "mAP_50_95": 0.2923
+      },
+      "knife_sharp": {
+        "Precision": 0.6141,
+        "Recall": 0.3889,
+        "F1_Score": 0.4762,
+        "mAP_50": 0.345,
+        "mAP_50_95": 0.2252
+      }
+    },
+    "improvements_over_baseline": {
+      "Recall_gain_pct": "+51.47%",
+      "mAP_50_gain_pct": "+29.53%",
+      "mAP_50_95_gain_pct": "+28.01%",
+      "F1_gain_pct": "+16.38%"
+    }
+  },
+  "wise_ft_production_ensemble_metrics": {
+    "alpha": 0.35,
+    "Precision": 0.7093,
+    "Recall": 0.326,
+    "F1_Score": 0.4467,
+    "mAP_50": 0.3474,
+    "mAP_50_95": 0.2248
+  },
+  "exported_files": {
+    "pytorch_weights": "/home/arm/hailo-project/models/yolov8n_weapon_ieee_best.pt",
+    "production_onnx": "/home/arm/hailo-project/models/weapon_yolov8n.onnx",
+    "ieee_onnx_backup": "/home/arm/hailo-project/models/yolov8n_weapon_ieee.onnx"
+  }
+}
